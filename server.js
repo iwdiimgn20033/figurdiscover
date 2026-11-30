@@ -487,7 +487,7 @@ function brkClient(uid) {
   const rec = STORE.brokers[uid]; if (!rec || !rec.enc) return null;
   let c = BRK.get(uid); if (c && c.encRef === rec.enc) return c;
   let cr; try { cr = decS(rec.enc); } catch (e) { return null; }
-  c = { encRef: rec.enc, cr, live: !!rec.live, cst: '', xst: '', used: 0, login: null, failAt: 0, err: '', st: new Map(), mk: new Map() };
+  c = { encRef: rec.enc, cr, acct: rec.accountId || '', live: !!rec.live, cst: '', xst: '', used: 0, login: null, failAt: 0, err: '', st: new Map(), mk: new Map() };
   c.base = () => process.env.CAPITAL_USER_BASE || `https://${c.live ? 'api-capital' : 'demo-api-capital'}.backend-capital.com/api/v1`;
   BRK.set(uid, c); return c;
 }
@@ -497,6 +497,8 @@ async function brkLogin(c) {
     try { const r = await fetch(c.base() + '/session', { method: 'POST', signal: ac.signal, headers: { 'X-CAP-API-KEY': c.cr.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: c.cr.id, password: c.cr.pw, encryptedPassword: false }) });
       if (!r.ok) { let m = ''; try { m = (await r.json()).errorCode || ''; } catch (e) {} c.err = 'login ' + r.status + (m ? ' ' + m : ''); c.cst = ''; c.failAt = Date.now(); throw new Error(c.err); }
       c.cst = r.headers.get('cst') || ''; c.xst = r.headers.get('x-security-token') || ''; c.used = Date.now(); c.err = '';
+      try { const j = await r.json(); c.cur = j && j.currentAccountId; } catch (e) {}
+      if (c.acct && c.cur && c.acct !== c.cur) { try { const sw = await fetch(c.base() + '/session', { method: 'PUT', headers: { 'X-CAP-API-KEY': c.cr.key, CST: c.cst, 'X-SECURITY-TOKEN': c.xst, 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: c.acct }) }); if (sw.ok) c.cur = c.acct; } catch (e) {} }
     } finally { clearTimeout(t); setTimeout(() => { c.login = null; }, 1100); } })();
   return c.login;
 }
@@ -605,12 +607,18 @@ async function brokerRoutes(req, res, url) {
     if (p === '/api/broker/unlink' && req.method === 'POST') { if (rec.bot) rec.bot.on = false; delete STORE.brokers[u.uid]; BRK.delete(u.uid); saveStore(); return send({ ok: true }); }
     if (p === '/api/broker/summary') {
       const [acc, pos] = await Promise.all([brkReq(c, 'GET', '/accounts'), brkReq(c, 'GET', '/positions')]);
-      const a = (acc.accounts || []).find(x => x.preferred) || (acc.accounts || [])[0] || null;
+      const L = acc.accounts || [], a = L.find(x => x.accountId === c.cur) || L.find(x => x.accountId === rec.accountId) || L.find(x => x.preferred) || L[0] || null;
+      const accounts = L.map(x => ({ id: x.accountId, name: x.accountName, type: x.accountType, currency: x.currency, balance: x.balance && x.balance.balance, available: x.balance && x.balance.available, pnl: x.balance && x.balance.profitLoss, active: !!a && x.accountId === a.accountId }));
       const mk = {}; for (const k of ['gold', 'nas']) { try { mk[k] = await brkMarket(c, capEpic(k)); } catch (e) { mk[k] = { epic: capEpic(k), error: e.message }; } }
       const botIds = new Set(Object.values(rec.deals || {}).filter(Boolean).map(d => d.dealId));
-      return send({ linked: true, live: rec.live, id: rec.idMask, account: a && { id: a.accountId, name: a.accountName, currency: a.currency, balance: a.balance && a.balance.balance, available: a.balance && a.balance.available, pnl: a.balance && a.balance.profitLoss, deposit: a.balance && a.balance.deposit },
+      return send({ linked: true, live: rec.live, id: rec.idMask, accounts, account: a && { id: a.accountId, name: a.accountName, currency: a.currency, balance: a.balance && a.balance.balance, available: a.balance && a.balance.available, pnl: a.balance && a.balance.profitLoss, deposit: a.balance && a.balance.deposit },
         positions: (pos.positions || []).map(x => ({ dealId: x.position.dealId, epic: x.market.epic, name: x.market.instrumentName, dir: x.position.direction, size: x.position.size, level: x.position.level, sl: x.position.stopLevel, tp: x.position.profitLevel, upl: x.position.upl, ccy: x.position.currency, at: x.position.createdDateUTC, bid: x.market.bid, offer: x.market.offer, bot: botIds.has(x.position.dealId) })),
         markets: mk, bot: rec.bot, day: rec.day || null, log: (rec.log || []).slice(0, 40), persistent, epics: { gold: capEpic('gold'), nas: capEpic('nas') } });
+    }
+    if (p === '/api/broker/account' && req.method === 'POST') {
+      const id = String(b.accountId || ''); if (!/^[\w-]{1,60}$/.test(id)) return send({ error: 'id' }, 400);
+      try { await brkReq(c, 'PUT', '/session', { accountId: id }); } catch (e) { if (!/not-different/i.test(e.message)) throw e; }
+      rec.accountId = id; c.acct = id; c.cur = id; saveStore(); return send({ ok: true });
     }
     if (p === '/api/broker/order' && req.method === 'POST') {
       const asset = b.asset === 'nas' ? 'nas' : 'gold', dir = b.dir === 'SELL' ? 'SELL' : 'BUY', size = +b.size;
@@ -636,7 +644,7 @@ async function brokerRoutes(req, res, url) {
       saveStore(); return send({ ok: true, bot });
     }
     return send({ error: 'not found' }, 404);
-  } catch (e) { return send({ error: 'broker', detail: e.message }, 502); }
+  } catch (e) { return send({ error: 'broker', detail: e.message, linked: !!STORE.brokers[u.uid] }, 502); }
 }
 /* ---------- Owner AI trading bot (owner's own accounts only) ----------
    Signals: Khamisehawi engine on closed 1-minute candles + TradingView webhook alerts.
@@ -1001,6 +1009,14 @@ http.createServer(async (req, res) => {
           r.timestamp.forEach((t, i) => { if ([q.open[i], q.high[i], q.low[i], q.close[i]].every(Number.isFinite)) out.push([t * 1000, q.open[i], q.high[i], q.low[i], q.close[i], q.volume[i] || 0]); }); c = { t: Date.now(), d: out }; cCache.set(k, c); }
         const bars = c.d.filter(b => b[0] < to); return send({ src: 'yahoo', bars: bars.slice(-2000), end: bars.length <= 2000 }); } catch (e) {} }
     return send({ bars: [], end: true });
+  }
+  if (url.pathname === '/api/market') {
+    const send = (o, st = 200) => { res.writeHead(st, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+    const a = url.searchParams.get('a') === 'nas' ? 'nas' : 'gold', epic = capEpic(a), k = 'mkt|' + epic, c = CAP.st.get(k);
+    if (c && Date.now() - c.t < 30000) return send(c.d);
+    if (!capOn()) { const d = new Date(), wd = d.getUTCDay(), h = d.getUTCHours(), open = !(wd === 6 || (wd === 5 && h >= 21) || (wd === 0 && h < 22)); return send({ epic, status: open ? 'TRADEABLE' : 'CLOSED', guess: true }); }
+    try { const j = await capGet('/markets/' + encodeURIComponent(epic)), sn = j.snapshot || {}; const d = { epic, status: sn.marketStatus || 'UNKNOWN', bid: sn.bid, offer: sn.offer, updated: sn.updateTime || null }; CAP.st.set(k, { t: Date.now(), d, epic: '' }); return send(d); }
+    catch (e) { return send({ epic, status: 'UNKNOWN', error: e.message }); }
   }
   if (url.pathname === '/api/sentiment') {
     const send = (o, st = 200) => { res.writeHead(st, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
