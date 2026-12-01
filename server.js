@@ -529,6 +529,7 @@ async function brkBars(c, asset) {
 }
 function brkLog(rec, ar, en, kind = 'info') { rec.log = rec.log || []; rec.log.unshift({ t: Date.now(), ar, en, kind }); rec.log = rec.log.slice(0, 80); }
 function brkEntitled(rec) { const e = rec.email; return isAdminU({ uid: rec.uid, email: e, verified: rec.verified }) || !!trialOf(rec.uid) || !!(e && storeScalp(e)); }
+const BRK_LV = { gold: 'COMMODITIES', nas: 'INDICES' };
 const BOT_DEF = { on: false, assets: { gold: true, nas: false }, size: { gold: 0, nas: 0 }, quality: 2, maxDay: 5, maxBars: 30, be: true };
 const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 async function brkOpen(c, rec, o) { // o: {asset, dir, size, sl, tp, src}
@@ -616,18 +617,32 @@ async function brokerRoutes(req, res, url) {
     if (p === '/api/broker/unlink' && req.method === 'POST') { if (rec.bot) rec.bot.on = false; delete STORE.brokers[u.uid]; BRK.delete(u.uid); saveStore(); return send({ ok: true }); }
     if (p === '/api/broker/summary') {
       const [acc, pos] = await Promise.all([brkReq(c, 'GET', '/accounts'), brkReq(c, 'GET', '/positions')]);
+      let prefs = c.prefs && Date.now() - c.prefsAt < 6e4 ? c.prefs : null; if (!prefs) { try { prefs = await brkReq(c, 'GET', '/accounts/preferences'); c.prefs = prefs; c.prefsAt = Date.now(); } catch (e) { prefs = null; } }
       const L = acc.accounts || [], a = L.find(x => x.accountId === c.cur) || L.find(x => x.accountId === rec.accountId) || L.find(x => x.preferred) || L[0] || null;
       const accounts = L.map(x => ({ id: x.accountId, name: x.accountName, type: x.accountType, currency: x.currency, balance: x.balance && x.balance.balance, available: x.balance && x.balance.available, pnl: x.balance && x.balance.profitLoss, active: !!a && x.accountId === a.accountId }));
       const mk = {}; for (const k of ['gold', 'nas']) { try { mk[k] = await brkMarket(c, capEpic(k)); } catch (e) { mk[k] = { epic: capEpic(k), error: e.message }; } }
       const botIds = new Set(Object.values(rec.deals || {}).filter(Boolean).map(d => d.dealId));
       return send({ linked: true, live: rec.live, id: rec.idMask, accounts, account: a && { id: a.accountId, name: a.accountName, currency: a.currency, balance: a.balance && a.balance.balance, available: a.balance && a.balance.available, pnl: a.balance && a.balance.profitLoss, deposit: a.balance && a.balance.deposit },
         positions: (pos.positions || []).map(x => ({ dealId: x.position.dealId, epic: x.market.epic, name: x.market.instrumentName, dir: x.position.direction, size: x.position.size, level: x.position.level, sl: x.position.stopLevel, tp: x.position.profitLevel, upl: x.position.upl, ccy: x.position.currency, at: x.position.createdDateUTC, bid: x.market.bid, offer: x.market.offer, bot: botIds.has(x.position.dealId) })),
-        markets: mk, bot: rec.bot, day: rec.day || null, log: (rec.log || []).slice(0, 40), persistent, epics: { gold: capEpic('gold'), nas: capEpic('nas') } });
+        leverages: prefs && prefs.leverages || null, lvType: BRK_LV, markets: mk, bot: rec.bot, day: rec.day || null, log: (rec.log || []).slice(0, 40), persistent, epics: { gold: capEpic('gold'), nas: capEpic('nas') } });
     }
     if (p === '/api/broker/account' && req.method === 'POST') {
       const id = String(b.accountId || ''); if (!/^[\w-]{1,60}$/.test(id)) return send({ error: 'id' }, 400);
       try { await brkReq(c, 'PUT', '/session', { accountId: id }); } catch (e) { if (!/not-different/i.test(e.message)) throw e; }
       rec.accountId = id; c.acct = id; c.cur = id; saveStore(); return send({ ok: true });
+    }
+    /* leverage (margin) per instrument type — Capital.com sets it per account and asset class */
+    if (p === '/api/broker/leverage' && req.method === 'POST') {
+      const type = BRK_LV[b.asset === 'nas' ? 'nas' : 'gold'], lev = Math.round(+b.leverage); if (!(lev >= 1 && lev <= 1000)) return send({ error: 'leverage' }, 400);
+      await brkReq(c, 'PUT', '/accounts/preferences', { leverages: { [type]: lev } }); c.prefs = null;
+      brkLog(rec, `تغيّرت الرافعة لـ ${type} إلى 1:${lev}.`, `Leverage for ${type} set to 1:${lev}.`); saveStore(); return send({ ok: true, type, leverage: lev });
+    }
+    /* edit stop loss / take profit of an open position */
+    if (p === '/api/broker/amend' && req.method === 'POST') {
+      const id = String(b.dealId || ''); if (!/^[\w-]{1,80}$/.test(id)) return send({ error: 'id' }, 400);
+      const body = {}; if (+b.sl > 0) body.stopLevel = round(+b.sl, 5); if (+b.tp > 0) body.profitLevel = round(+b.tp, 5);
+      await brkReq(c, 'PUT', '/positions/' + encodeURIComponent(id), body);
+      brkLog(rec, `عُدّل وقف/هدف صفقة: SL ${body.stopLevel ?? '—'} · TP ${body.profitLevel ?? '—'}`, `Position amended: SL ${body.stopLevel ?? '—'} · TP ${body.profitLevel ?? '—'}`); saveStore(); return send({ ok: true });
     }
     if (p === '/api/broker/order' && req.method === 'POST') {
       const asset = b.asset === 'nas' ? 'nas' : 'gold', dir = b.dir === 'SELL' ? 'SELL' : 'BUY', size = +b.size;
