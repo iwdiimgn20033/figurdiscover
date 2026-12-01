@@ -592,6 +592,15 @@ async function brokerRoutes(req, res, url) {
   const p = url.pathname, rec = STORE.brokers[u.uid];
   let b = {}; if (req.method === 'POST') { try { b = JSON.parse(await readBody(req, 20000) || '{}'); } catch (e) { return send({ error: 'bad json' }, 400); } }
   try {
+    /* owner shortcut: link the wallet to the Capital.com account already set in Railway (CAPITAL_API_KEY / CAPITAL_EMAIL / CAPITAL_PASSWORD) */
+    if (p === '/api/broker/link-site' && req.method === 'POST') {
+      if (!isAdminU(u)) return send({ error: 'owner only' }, 403); if (!capOn()) return send({ error: 'no CAPITAL_* variables in Railway' }, 400);
+      const live = String(process.env.CAPITAL_ENV || 'demo').toLowerCase() === 'live', id = process.env.CAPITAL_EMAIL.trim(), old = STORE.brokers[u.uid];
+      STORE.brokers[u.uid] = { uid: u.uid, email: u.email, verified: u.verified, live, site: true, enc: encS({ key: process.env.CAPITAL_API_KEY.trim(), id, pw: process.env.CAPITAL_PASSWORD }), idMask: id.replace(/^(.{2}).*(@.*)$/, '$1***$2'), linkedAt: Date.now(), bot: (old && old.bot) || JSON.parse(JSON.stringify(BOT_DEF)), deals: (old && old.deals) || {}, log: (old && old.log) || [] };
+      BRK.delete(u.uid); const c = brkClient(u.uid);
+      try { await brkLogin(c); await brkReq(c, 'GET', '/accounts'); } catch (e) { delete STORE.brokers[u.uid]; if (old) STORE.brokers[u.uid] = old; BRK.delete(u.uid); return send({ error: 'login_failed', detail: e.message }, 400); }
+      brkLog(STORE.brokers[u.uid], `رُبط حساب Capital.com ${live ? 'الحقيقي' : 'التجريبي'} من مفاتيح Railway.`, `Linked the Capital.com ${live ? 'live' : 'demo'} account from the Railway keys.`, 'good'); saveStore(); return send({ ok: true, live });
+    }
     if (p === '/api/broker/link' && req.method === 'POST') {
       const h = (brkHits.get(u.uid) || []).filter(t => Date.now() - t < 36e5); if (h.length >= 8) return send({ error: 'too many attempts, try later' }, 429); h.push(Date.now()); brkHits.set(u.uid, h);
       const key = String(b.apiKey || '').trim(), id = String(b.identifier || '').trim(), pw = String(b.password || ''), live = b.env === 'live';
@@ -602,7 +611,7 @@ async function brokerRoutes(req, res, url) {
       try { await brkLogin(c); await brkReq(c, 'GET', '/accounts'); } catch (e) { delete STORE.brokers[u.uid]; if (old) STORE.brokers[u.uid] = old; BRK.delete(u.uid); return send({ error: 'login_failed', detail: e.message }, 400); }
       brkLog(STORE.brokers[u.uid], `رُبط حساب Capital.com ${live ? 'الحقيقي' : 'التجريبي'}.`, `Linked Capital.com ${live ? 'live' : 'demo'} account.`, 'good'); saveStore(); return send({ ok: true });
     }
-    if (!rec) return send({ linked: false, secret: !!process.env.TRADE_SECRET, persistent });
+    if (!rec) return send({ linked: false, secret: !!process.env.TRADE_SECRET, persistent, siteKey: capOn() && isAdminU(u), siteLive: String(process.env.CAPITAL_ENV || 'demo').toLowerCase() === 'live' });
     const c = brkClient(u.uid); if (!c) return send({ linked: false, error: 'decrypt' });
     if (p === '/api/broker/unlink' && req.method === 'POST') { if (rec.bot) rec.bot.on = false; delete STORE.brokers[u.uid]; BRK.delete(u.uid); saveStore(); return send({ ok: true }); }
     if (p === '/api/broker/summary') {
