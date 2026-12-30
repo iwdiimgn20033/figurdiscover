@@ -2604,6 +2604,35 @@ body{background:var(--th-bg)!important}
 .ql-c>span:empty,.cf-card h4>span:empty{display:none}
 #main .rep-b::after{box-shadow:none!important}
 #main *{text-shadow:none!important}
+
+/* ---- clearer workspace: inputs, results and help each in one obvious place ---- */
+#main .flow-step .fl-n{display:none!important}
+#main .flow-step{gap:8px!important;margin:6px 0 10px!important}
+#main .flow-step b{font-size:13px!important;font-weight:700!important;letter-spacing:.02em;color:#374151!important;text-transform:uppercase}
+#main .flow-step small{font-size:12px!important;color:var(--th-mut)!important}
+#main .flow-how{padding:10px 16px!important;margin-bottom:12px!important}
+#main .flow-how .flow-step{margin:0!important;cursor:pointer}
+#main .flow-how .flow-step::after{display:none}
+#main .flow-how .fh-tg{margin-inline-start:auto;background:none;border:0;color:var(--th-blue);font:inherit;font-size:12.5px;cursor:pointer;padding:2px 4px}
+#main .flow-how .fh-body{margin-top:6px;font-size:13.5px}
+#main .flow-how.closed .fh-body{display:none}
+#main .flow-how .fh-need em{font-style:normal;font-weight:700;font-size:11.5px;background:#FEF3C7;color:#92400E;border-radius:4px;padding:1px 6px;margin-inline-end:6px}
+#main .callout.info{padding:8px 14px!important;font-size:13.5px}
+/* import becomes a one-line toolbar */
+#main .imp-inline{padding:8px 12px!important;background:#fff!important;border:1px solid var(--th-line)!important;border-style:solid!important}
+#main .imp-inline>.flow-step{display:none!important}
+#main .imp-inline .sf-box{display:none!important}
+#main .imp-inline .imp-go:disabled{display:none!important}
+#main .imp-inline .imp-row{align-items:center}
+html[lang=ar] #main .imp-inline .imp-row::before{content:"استيراد البيانات";font-size:12.5px;font-weight:700;color:#374151;margin-inline-end:4px}
+html:not([lang=ar]) #main .imp-inline .imp-row::before{content:"Import data";font-size:12.5px;font-weight:700;color:#374151;margin-inline-end:4px}
+#main .imp-inline .imp-btn,#main .imp-inline .ai-file-btn{height:32px!important;padding:0 12px!important;font-size:13px!important}
+#main .imp-inline .imp-btn{color:#374151!important;background:#fff!important;border:1px solid #D1D5DB!important}
+/* tabs: no scrollbar artifact, clear active state */
+#main .tabs{scrollbar-width:none;overflow-x:auto}#main .tabs::-webkit-scrollbar{display:none}
+/* KPI strip: tighter */
+#main .kpi .k span{line-height:1.35}
+#main .kpis{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important}
 </style>
 </head><body>
 <div id="app" dir="ltr"></div>
@@ -6986,7 +7015,7 @@ function impInline(){ const m=$('#main'); if(!m) return; const id=curPage().id; 
  if(id==='statements'&&fsSub==='input'){ const t=[...$$('.tbl-wrap',m)].find(x=>!x.closest('.fs-imp')); if(t&&!t.previousElementSibling?.classList.contains('imp-inline')) t.before(impBar('fs',null)); return; }
  if(has()) return;
  if(id==='ishikawa'){ const g=$('.form-grid',m); if(g&&!g.closest('.panel').previousElementSibling?.classList.contains('imp-inline')) g.closest('.panel').before(impBar('ish',null)); return; }
- if(id==='statements'&&fsSub!=='ceo'||id==='xray'||id==='ccc'||id==='liquidity'){ impTop(m,impBar('fs',null)); return; }
+ if(id==='statements') return; if(id==='xray'||id==='ccc'||id==='liquidity'){ impTop(m,impBar('fs',null)); return; }
  if(id==='viz'){ impTop(m,impBar('viz',null)); return; }
  if(id==='risk'){ impTop(m,impBar('riskfit',null)); return; }
  const free=$$('textarea',m).filter(t=>vis(t)&&!t.readOnly&&!IMP_MODE[t.id]&&!/^(tax-q|of-|fs-rep|rep)/.test(t.id));
@@ -9419,7 +9448,7 @@ function topBtn(){ const ex=$('#totop'); if(ex){ ex.dir=lang==='ar'?'rtl':'ltr';
 
 /* ================= One layout for every tool: ① header + how to use → ② data (enter or attach) → ③ results → ④ written summary ================= */
 const FLOW_SKIP=['home','how','why','faq','kb','guide','privacy','about','map','markets','calendar','newsimpact','mktpro','scalper','admin','credsale','cashsale','shipaudit','aibot','ifrs','ifrs18','quantum','qlearn','kzlearn','closesteps','closefix'];
-const FLOW_T={2:['البيانات المطلوبة','Data needed','أدخل القيم في الخانات أو أرفق ملفاً','Type the values or attach a file'],3:['النتائج بالأرقام والنسب','Results in numbers and percentages','تتحدّث تلقائياً مع كل تغيير','Update automatically as you change data'],4:['الملخص المكتوب','Written summary','قراءة النتائج ونصائح التحسين','What the results mean and how to improve']};
+const FLOW_T={2:['المدخلات','Inputs','اكتب القيم أو استورد ملفاً','Type the values or import a file'],3:['النتائج','Results','تتحدّث مع كل تغيير','Update as you type'],4:['الملخص والتوصيات','Summary & advice','ماذا تعني النتائج وكيف تتحسن','What the results mean and how to improve']};
 const flowNum=n=>lang==='ar'?'٠١٢٣٤٥'[n]:String(n);
 function flowLabel(n,mini){ const d=document.createElement('div'); d.className='flow-step'+(mini?' mini':''); d.dataset.step=n; d.setAttribute('data-html2canvas-ignore','true'); const t=FLOW_T[n];
  d.innerHTML=`<span class="fl-n">${flowNum(n)}</span><b>${T(t[0],t[1])}</b>${mini?'':`<small>${T(t[2],t[3])}</small>`}`; return d; }
@@ -9430,10 +9459,10 @@ const flowHasIn=e=>!!e.querySelector('input:not([type=file]):not([type=hidden]):
 function flowPut(anchor,n,mini){ if(!anchor) return; const p=anchor.previousElementSibling; if(p&&p.classList.contains('flow-step')&&p.dataset.step==String(n)) return; anchor.before(flowLabel(n,mini)); }
 function flowHow(m,id){ const head=$('.page-head',m); if(!head) return; const key=kbCur(), v=kbVals(key); let box=$('#flow-how',m);
  if(!v){ if(box) box.remove(); return; }
- const h=`<div class="flow-step"><span class="fl-n">${flowNum(1)}</span><b>${T('طريقة الاستخدام','How to use it')}</b></div><div class="fh-body"><p>${esc(v.h)}</p><p class="fh-need"><em>${T('تحتاج','You need')}</em>${esc(v.d)}</p></div>`;
- if(!box){ box=document.createElement('section'); box.id='flow-how'; box.className='flow-how'; box.setAttribute('data-html2canvas-ignore','true'); }
+ const h=`<div class="flow-step"><span class="fl-n">${flowNum(1)}</span><b>${T('طريقة الاستخدام','How to use it')}</b><button type="button" class="fh-tg" aria-expanded="true">${T('إخفاء','Hide')}</button></div><div class="fh-body"><p>${esc(v.h)}</p><p class="fh-need"><em>${T('تحتاج','You need')}</em>${esc(v.d)}</p></div>`;
+ if(!box){ box=document.createElement('section'); box.id='flow-how'; box.className='flow-how'; box.setAttribute('data-html2canvas-ignore','true'); box.onclick=e=>{ if(!e.target.closest('.flow-step')) return; const c=!box.classList.contains('closed'); store.set('fd.howClosed',c); box.classList.toggle('closed',c); const t=$('.fh-tg',box); if(t){ t.textContent=c?T('عرض','Show'):T('إخفاء','Hide'); t.setAttribute('aria-expanded',String(!c)); } }; }
  const ins=$('#ins-top',m), ref=ins&&ins.previousElementSibling===head?ins:head; if(ref.nextElementSibling!==box) ref.after(box);
- if(box.dataset.k!==lang+key){ box.dataset.k=lang+key; box.innerHTML=h; } }
+ if(box.dataset.k!==lang+key){ box.dataset.k=lang+key; box.innerHTML=h; } const cl=!!store.get('fd.howClosed',false); if(box.classList.contains('closed')!==cl) box.classList.toggle('closed',cl); const tg=$('.fh-tg',box), tt=cl?T('عرض','Show'):T('إخفاء','Hide'); if(tg&&tg.textContent!==tt){ tg.textContent=tt; tg.setAttribute('aria-expanded',String(!cl)); } }
 /* calculators: each card is its own small tool */
 function flowCalc(m){ $$('.calc-grid [data-calc]',m).forEach(card=>{ const id=card.dataset.calc, v=kbVals('calc/'+id), hd=card.firstElementChild;
   if(hd&&$$('[data-calc]',m).filter(x=>x.tagName==='SECTION').length===1) hd.hidden=true; if(v&&hd&&!hd.hidden&&!$('.fc-how',card)) hd.insertAdjacentHTML('beforeend',`<p class="fc-how"><em>${T('طريقة الاستخدام','How to use')}</em>${esc(v.h)}</p>`);
@@ -9454,7 +9483,7 @@ function flowInject(){ const m=$('#main'); if(!m||window.__noflow) return;  cons
  if(id==='calc'){ flowCalc(m); return; }
  const all=el=>$$(el,m).filter(flowVis);
  const dA=$$('.imp-inline',m).find(e=>e.getClientRects().length&&!e.closest('.fs-imp'));
- const dataA=dA||all('.form-grid,.pf,textarea,.xr-sl,.tbl-wrap')[0];
+ const dataA=dA||all('.form-grid,.pf,textarea,.xr-sl,.tbl-wrap').filter(e=>e.matches('textarea,.pf,.xr-sl')||flowHasIn(e))[0];
  const want={}; if(dA){ const f=dA.firstElementChild; if(!(f&&f.classList.contains('flow-step'))) dA.prepend(flowLabel(2)); } else if(dataA) want[2]=dataA.closest('.form-grid')||dataA;
  const lastIn=all('input:not([type=file]):not([type=hidden]),textarea,select').pop();
  const cands=all([...GO_OUTS,'.kpis','.calc-out','#fs-panel','.res-grid','.chart-wrap','.tbl-wrap','.xr-hero'].join(',')).filter(e=>!flowHasIn(e)&&(!dataA||flowAfter(dataA,e)));
