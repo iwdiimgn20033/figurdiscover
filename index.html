@@ -3,7 +3,7 @@
 <title>figurdiscover</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600;700;800&display=swap">
 <style>
 /* Direction: "clean lab". Cool white paper with a faint measurement grid and soft cyan/violet aurora;
    white glass panels, an electric cyan signal and a violet second channel. Light only, by request.
@@ -2633,6 +2633,49 @@ html:not([lang=ar]) #main .imp-inline .imp-row::before{content:"Import data";fon
 /* KPI strip: tighter */
 #main .kpi .k span{line-height:1.35}
 #main .kpis{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important}
+
+/* ================= Typography & reading comfort ================= */
+:root{--tx-1:#111827;--tx-2:#374151;--tx-3:#6B7280;--tx-4:#9CA3AF;--f-ui:'Inter','IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif}
+#main,#main input,#main select,#main textarea,#main button,#main table,#main td,#main th,.rel-aside{font-family:var(--f-ui)!important}
+#main{color:var(--tx-2);font-size:14.5px;line-height:1.65;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+#main h1,#main h2,#main h3,#main h4,#main .kpi .v{font-family:var(--f-ui)!important;color:var(--tx-1)!important;letter-spacing:-.011em}
+#main>.page-head h1{font-size:26px!important;font-weight:650!important;font-weight:600!important}
+#main .panel h3{font-size:15.5px!important;font-weight:600!important}
+#main p,#main li{color:var(--tx-2)}
+#main .note,#main small,#main .fh,#main .kpi .s,#main .kpi .sub{color:var(--tx-3)!important}
+#main .kpi .k,#main .kpi .k span{color:var(--tx-3)!important;font-weight:500!important}
+#main .kpi .v{font-weight:650!important;font-weight:600!important;font-size:24px!important;line-height:1.2}
+#main input,#main select,#main textarea{color:var(--tx-1)!important;font-size:14px!important}
+#main a{color:#1D4ED8}
+.crumbs,.crumbs span{color:var(--tx-3)!important}.crumbs a{color:#1D4ED8!important}
+/* tables: calm header, strong numbers */
+#main table thead th{color:var(--tx-3)!important;font-weight:600!important;font-size:12px!important;letter-spacing:.02em}
+#main table td{color:var(--tx-2)}
+#main table td.n{color:var(--tx-1)!important;font-weight:500}
+#main table td b{color:var(--tx-1)}
+#main table td .note{font-size:12.5px;line-height:1.5;margin-top:2px}
+#main table tbody td[colspan]{background:#F9FAFB!important;color:var(--tx-1)!important;font-weight:700!important;font-size:12.5px!important;letter-spacing:.03em;text-transform:uppercase;padding-top:12px!important}
+#main table th:empty{width:28px}
+/* main axes: each section gets a clear heading */
+#main .flow-step b{font-size:16px!important;font-weight:600!important;color:var(--tx-1)!important;text-transform:none!important;letter-spacing:-.01em}
+#main .flow-step{margin:22px 0 12px!important;padding-inline-start:12px;position:relative}
+#main .flow-step::before{content:"";position:absolute;inset-inline-start:0;top:3px;bottom:3px;width:3px;border-radius:2px;background:#1D5BFF}
+#main .flow-step[data-step="3"]::before{background:#0E9F6E}#main .flow-step[data-step="4"]::before{background:#7C3AED}
+#main .flow-res>.flow-step:first-child,#main .ins-box>.flow-step:first-child{margin-top:0!important}
+#main .flow-how .flow-step::before{display:none}
+/* extra text lives behind the guide button */
+#main>.page-head:has(.kb-q)>div>p{display:none!important}
+body:has(#main>.page-head .kb-q) #main>#flow-how{display:none!important}
+#main .kb-q{width:auto!important;height:28px!important;border-radius:999px!important;padding:0 12px 0 10px!important;font-size:12.5px!important;font-weight:600!important;background:#EEF2FF!important;color:#3730A3!important;border:1px solid #C7D2FE!important;box-shadow:none!important;vertical-align:middle;display:inline-flex!important;align-items:center;gap:6px;margin-inline-start:10px;font-family:var(--f-ui)!important}
+html[lang=ar] #main .kb-q::after{content:"دليل الأداة"}
+html:not([lang=ar]) #main .kb-q::after{content:"Tool guide"}
+#main .kb-q:hover{background:#E0E7FF!important}
+#main>.page-head{align-items:start!important}
+#main .rel-box a{color:var(--tx-2)!important}#main .rel-box a:hover,#main .rel-box a.on{color:#1D4ED8!important}
+#main .yr-chip.on{background:#1D5BFF!important;background-image:none!important;box-shadow:none!important;border-color:#1D5BFF!important}
+#main .yr-chip{border-radius:6px!important}
+#main .chip{box-shadow:none!important}
+#main .en{text-transform:none!important;font-family:var(--f-ui)!important;letter-spacing:0!important;color:var(--tx-4)!important;font-size:11.5px!important;font-weight:500!important}
 </style>
 </head><body>
 <div id="app" dir="ltr"></div>
