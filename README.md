@@ -50,3 +50,15 @@ Check: open https://figurdiscover.com/api/capital/status?test=1
 - Filter: Claude via `ANTHROPIC_API_KEY` (optional `ANTHROPIC_MODEL`); rule filter without a key.
 - Venues: Capital.com (owner's linked wallet account), MetaTrader 5 / CFI (EA `indicators/Khamisehawi_AI_Bot.mq5`, downloaded from the bot page with the key inside), Binance USDⓈ-M futures (`BINANCE_KEY`, `BINANCE_SECRET`, `BINANCE_TESTNET=0` for live; needs a non-US Railway region).
 - Optional `BOT_KEY` to set the webhook / EA key yourself.
+
+## Accounts (no Firebase)
+Sign-up / sign-in run on this server. Accounts are in DATA_DIR/store.json (scrypt password hashes) and each user's synced data in DATA_DIR/users/<id>.json — keep the Railway Volume at /data.
+Railway variables (optional):
+- `OWNER_EMAIL` + `OWNER_PASSWORD` — creates the owner account (full access); changing OWNER_PASSWORD resets the owner's password.
+- `ALLOW_SIGNUP=false` — closes sign-up for everyone else.
+- `AUTH_SECRET` — token signing key (auto-generated and saved if not set).
+
+## Quantum lab (#quantum, #qlearn)
+- #qlearn is free. The classical optimum in #quantum is free; annealing, QAOA simulation, quantum risk and Ising audit need the quantum_month subscription ($1/month).
+- Railway variables: `PAYPAL_ME` (for example https://paypal.me/yourname), optional `QUANTUM_PRICE` (default 1).
+- Approve receipts at #admin (owner only). Approval adds 30 days.

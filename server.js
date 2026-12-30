@@ -285,7 +285,7 @@ try { fs.mkdirSync(RCPT_DIR, { recursive: true }); } catch (e) {}
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
 let STORE = { receipts: [], subs: {}, scalp: {}, trials: {} };
 try { const j = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8')); if (j && j.receipts && j.subs) STORE = Object.assign(STORE, j); } catch (e) {}
-STORE.scalp = STORE.scalp || {}; STORE.trials = STORE.trials || {};
+STORE.scalp = STORE.scalp || {}; STORE.trials = STORE.trials || {}; STORE.quantum = STORE.quantum || {};
 const TRIAL_HOURS = +process.env.TRIAL_HOURS || 3;
 function saveStore() { try { fs.writeFileSync(STORE_FILE + '.tmp', JSON.stringify(STORE)); fs.renameSync(STORE_FILE + '.tmp', STORE_FILE); } catch (e) { console.error('store save failed', e.message); } }
 const persistent = DATA_DIR === '/data' || !!process.env.DATA_DIR;
@@ -296,6 +296,7 @@ function isAdminU(u) { return !!u && (!!(u.uid && STORE.users && STORE.users[u.u
 async function verifyAdmin(req) { const u = await verifyUser(req); return isAdminU(u) ? u : null; }
 function storeSub(email) { const s = STORE.subs[email]; return s && Date.parse(s.until) > Date.now() ? s : null; }
 function storeScalp(email) { const s = STORE.scalp[email]; return s && Date.parse(s.until) > Date.now() ? s : null; }
+function storeQuantum(email) { const s = STORE.quantum[email]; return s && Date.parse(s.until) > Date.now() ? s : null; }
 function trialOf(uid) { const t = STORE.trials[uid]; return t && Date.parse(t.until) > Date.now() ? t : null; }
 /* ---------- Site accounts (replaces Firebase): email + password with scrypt hashes and HMAC-signed tokens; data kept in DATA_DIR ----------
    Railway variables (optional): OWNER_EMAIL + OWNER_PASSWORD (creates/resets the owner account), ALLOW_SIGNUP=false (close sign-up), AUTH_SECRET (token key). */
@@ -961,7 +962,7 @@ async function payRoutes(req, res, url) {
     if (pending.length >= 3) return send({ error: 'pending' }, 429);
     const id = Date.now().toString(36) + crypto.randomBytes(4).toString('hex'), ext = m[1] === 'application/pdf' ? 'pdf' : m[2] === 'png' ? 'png' : m[2] === 'webp' ? 'webp' : 'jpg';
     try { fs.writeFileSync(path.join(RCPT_DIR, id + '.' + ext), buf); } catch (e) { return send({ error: 'save' }, 500); }
-    const plan = ['pro_week', 'scalper_month', 'bundle'].includes(b.plan) ? b.plan : 'pro_week';
+    const plan = ['pro_week', 'scalper_month', 'bundle', 'quantum_month'].includes(b.plan) ? b.plan : 'pro_week';
     STORE.receipts.unshift({ id, uid: u.uid, email: u.email, plan, txn: String(b.txn || '').slice(0, 80), note: String(b.note || '').slice(0, 300), file: id + '.' + ext, type: m[1], at: Date.now(), status: 'pending' });
     STORE.receipts = STORE.receipts.slice(0, 2000); saveStore();
     return send({ ok: true, id });
@@ -973,8 +974,9 @@ async function payRoutes(req, res, url) {
     const ps = u.email ? storeSub(u.email) : null, ss = u.email ? storeScalp(u.email) : null;
     const later = (a, b) => (!a ? b : !b ? a : Date.parse(a.until) >= Date.parse(b.until) ? a : b);
     const used = !!STORE.trials[u.uid] || Object.values(STORE.trials).some(x => u.email && x.email === u.email);
-    const access = { pro: await isPro(req), scalper: await hasScalper(req) };
-    return send({ access, receipt: r ? { status: r.status, plan: r.plan, at: r.at } : null, pro: later(ps, t && { until: t.until, trial: true }), scalper: later(ss, t && { until: t.until, trial: true }), trialUsed: used, sub: ps });
+    const qs = u.email ? storeQuantum(u.email) : null;
+    const access = { pro: await isPro(req), scalper: await hasScalper(req), quantum: isAdminU(u) || !!qs };
+    return send({ access, quantum: qs, receipt: r ? { status: r.status, plan: r.plan, at: r.at } : null, pro: later(ps, t && { until: t.until, trial: true }), scalper: later(ss, t && { until: t.until, trial: true }), trialUsed: used, sub: ps });
   }
   if (p === '/api/trial/start' && req.method === 'POST') {
     const u = await verifyUser(req); if (!u) return send({ error: 'login' }, 401);
@@ -991,7 +993,7 @@ async function payRoutes(req, res, url) {
   // admin
   const a = await verifyAdmin(req); if (!a) return send({ error: 'admin' }, 403);
   if (p === '/api/admin/receipts') {
-    const subs = [].concat(Object.entries(STORE.subs).map(([email, s]) => ({ email, product: 'pro', ...s })), Object.entries(STORE.scalp).map(([email, s]) => ({ email, product: 'scalper', ...s })),
+    const subs = [].concat(Object.entries(STORE.subs).map(([email, s]) => ({ email, product: 'pro', ...s })), Object.entries(STORE.scalp).map(([email, s]) => ({ email, product: 'scalper', ...s })), Object.entries(STORE.quantum).map(([email, s]) => ({ email, product: 'quantum', ...s })),
       Object.values(STORE.trials).map(t => ({ email: t.email, product: 'pro', until: t.until, trial: true }))).map(x => ({ ...x, active: Date.parse(x.until) > Date.now() })).sort((x, y) => Date.parse(y.until) - Date.parse(x.until)).slice(0, 500);
     return send({ persistent, dataDir: DATA_DIR, receipts: STORE.receipts.slice(0, 300), subs });
   }
@@ -1008,13 +1010,14 @@ async function payRoutes(req, res, url) {
       const extend = (bag, days) => { const cur = bag[r.email], base = cur && Date.parse(cur.until) > Date.now() ? Date.parse(cur.until) : Date.now(); bag[r.email] = { until: new Date(base + days * 864e5).toISOString(), plan: r.plan, by: a.email, at: Date.now() }; };
       if (r.plan === 'pro_week' || r.plan === 'bundle' || r.plan === 'trial' || r.plan === 'month') extend(STORE.subs, r.plan === 'month' ? 30 : r.plan === 'trial' ? 3 : 7);
       if (r.plan === 'scalper_month' || r.plan === 'bundle') extend(STORE.scalp, 30);
-      r.status = 'approved'; r.days = r.plan === 'scalper_month' ? 30 : 7;
+      if (r.plan === 'quantum_month') extend(STORE.quantum, 30);
+      r.status = 'approved'; r.days = r.plan === 'scalper_month' || r.plan === 'quantum_month' ? 30 : 7;
     } else { r.status = 'rejected'; r.reason = String(b.reason || '').slice(0, 200); }
     r.reviewedAt = Date.now(); proCache.clear(); saveStore(); return send({ ok: true });
   }
   if (p === '/api/admin/sub') {
     const email = String(b.email || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send({ error: 'email' }, 400);
-    const bag = b.product === 'scalper' ? STORE.scalp : STORE.subs;
+    const bag = b.product === 'scalper' ? STORE.scalp : b.product === 'quantum' ? STORE.quantum : STORE.subs;
     if (b.remove) { delete bag[email]; if (b.product !== 'scalper') for (const k of Object.keys(STORE.trials)) if (STORE.trials[k].email === email) STORE.trials[k].until = new Date(0).toISOString(); }
     else { const days = Math.min(400, Math.max(1, +b.days || 7)); const cur = bag[email], base = cur && Date.parse(cur.until) > Date.now() ? Date.parse(cur.until) : Date.now(); bag[email] = { until: new Date(base + days * 864e5).toISOString(), plan: 'manual', by: a.email, at: Date.now() }; }
     proCache.clear(); saveStore(); return send({ ok: true });
@@ -1072,6 +1075,8 @@ http.createServer(async (req, res) => {
     req.on('close', () => { clearInterval(hb); clearTimeout(c.tm); CAPS.clients.delete(c); if (!CAPS.clients.size) capStreamIdle(); });
     return;
   }
+  if (url.pathname === '/api/quantum/config') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ price: +(process.env.QUANTUM_PRICE || 1), paypalMe: String(process.env.PAYPAL_ME || '').trim(), paypalEmail: 'mohammadh5@yahoo.com' })); }
   if (url.pathname === '/api/whoami') {
     const u = await verifyUser(req), em = adminList(), ids = envList('ADMIN_UIDS');
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
